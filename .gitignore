@@ -22,3 +22,6 @@ team_G17/weights/*.pt
 
 # Zips de la entrega (se generan con tools/empaquetar_entrega.py)
 entregas/
+
+# Zip provisional de la entrega
+Entrega provisional/

@@ -75,8 +75,17 @@ def split_train_val(trees, val_per_tree, seed):
     return sorted(train), sorted(val)
 
 
-def mask_to_polygon(mask):
-    """Polígono YOLO (lista x1 y1 x2 y2 ... normalizada) de una máscara binaria (alto, ancho) de uint8."""
+def mask_to_polygon(mask, scale=1):
+    """Polígono YOLO (lista x1 y1 x2 y2 ... normalizada) de una máscara binaria (alto, ancho) de uint8.
+
+    scale: ampliación con la que se va a entrenar (imgsz / tamaño del recorte). El contorno de OpenCV pasa por el
+    CENTRO de los píxeles del borde, así que el polígono encierra medio píxel menos por cada lado. Sin ampliar no
+    importa (al pintarlo se rellenan también los píxeles del borde), pero si YOLO amplía la imagen x4, ese medio
+    píxel son 2 píxeles de la entrada y la etiqueta queda más pequeña que la fruta: en las frutas de 20-49 píxeles,
+    el IoU entre la etiqueta y la máscara real baja a 0,74. Por eso el contorno se saca de la máscara ya ampliada
+    (vecino más cercano): el IoU sube a 0,90."""
+    if scale > 1:
+        mask = cv2.resize(mask, (mask.shape[1] * scale, mask.shape[0] * scale), interpolation=cv2.INTER_NEAREST)
     h, w = mask.shape
     contours = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]
     polygons = [c.reshape(-1).tolist() for c in contours if len(c) >= 3]   # YOLO necesita al menos 3 puntos
@@ -110,7 +119,7 @@ def crop_positions(size, crop):
     return [round(i * (size - crop) / (n - 1)) for i in range(n)]
 
 
-def write_crops(coco, ids, data_dir, out, name, crop, include_crowd):
+def write_crops(coco, ids, data_dir, out, name, crop, include_crowd, scale=1):
     """Recorta cada imagen en ventanas de crop x crop SIN reducirla (a resolución nativa) y escribe imagen y etiquetas
     de cada recorte. Para 1280x960 y crop = 640 salen 4 recortes: x en {0, 640} e y en {0, 320}."""
     img_dir, lbl_dir = out / "images" / name, out / "labels" / name
@@ -135,7 +144,7 @@ def write_crops(coco, ids, data_dir, out, name, crop, include_crowd):
                         continue                # la fruta no cae en este recorte
                     mc = np.ascontiguousarray(m[y0:y0 + crop, x0:x0 + crop])
                     if mc.any():
-                        lines.append(label_line(cat, mask_to_polygon(mc)))
+                        lines.append(label_line(cat, mask_to_polygon(mc, scale)))
                 cname = f"{stem}_x{x0}_y{y0}"
                 cv2.imwrite(str(img_dir / f"{cname}.jpg"), img[y0:y0 + crop, x0:x0 + crop],
                             [cv2.IMWRITE_JPEG_QUALITY, 95])
@@ -175,6 +184,9 @@ def main():
     p.add_argument("--overwrite", action="store_true", help="borrar --out si ya existe")
     p.add_argument("--crop", type=int, default=0,
                    help="si es > 0, guardar recortes de crop x crop a resolución nativa en vez de imágenes completas")
+    p.add_argument("--scale", type=int, default=1,
+                   help="con --crop: ampliación con la que se entrenará (imgsz / crop; 4 para crop 240 e imgsz 960). "
+                        "Los polígonos se sacan de la máscara ampliada, para que no queden más pequeños que la fruta")
     args = p.parse_args()
 
     coco = json.loads((args.data / "annotations.json").read_text(encoding="utf-8"))
@@ -192,7 +204,8 @@ def main():
     file_of = {im["id"]: im["file_name"] for im in coco["images"]}
     for name, ids in (("train", train_ids), ("val", val_ids)):
         if args.crop:
-            n_crops, n = write_crops(coco, ids, args.data, args.out, name, args.crop, include_crowd=not args.no_crowd)
+            n_crops, n = write_crops(coco, ids, args.data, args.out, name, args.crop, include_crowd=not args.no_crowd,
+                                     scale=args.scale)
             print(f"{name}: {n_crops} recortes de {args.crop}x{args.crop}, {n} frutas")
         else:
             n = write_labels(coco, ids, args.out / "labels" / name, include_crowd=not args.no_crowd)

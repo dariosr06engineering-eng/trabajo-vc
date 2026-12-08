@@ -23,10 +23,14 @@ def main():
     team_dir = ROOT / TEAM
     files = [f for f in sorted(team_dir.rglob("*"))
              if f.is_file() and not SKIP_DIRS & set(f.relative_to(team_dir).parts) and f.suffix != ".pyc"]
+    # De weights/ solo se entrega fruits.pt, el modelo que carga main.py (no los de otros experimentos)
+    files = [f for f in files if f.parent.name != "weights" or f.name == "fruits.pt"]
     if not (team_dir / "weights" / "fruits.pt").is_file():
         sys.exit("Falta weights/fruits.pt: entrena el modelo o cópialo antes de empaquetar")
 
-    out = ROOT / "entregas" / f"{TEAM}.zip"
+    # Carpeta de salida: entregas/ por defecto, u otra si se pasa como argumento (python tools/empaquetar_entrega.py <carpeta>)
+    out_dir = ROOT / (sys.argv[1] if len(sys.argv) > 1 else "entregas")
+    out = out_dir / f"{TEAM}.zip"
     out.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for f in files:
@@ -35,7 +39,7 @@ def main():
     # Misma comprobación de estructura que check_submission.py, sobre lo que hay dentro del zip
     with zipfile.ZipFile(out) as z:
         names = z.namelist()
-        tmp = ROOT / "entregas" / "_comprobacion"
+        tmp = out_dir / "_comprobacion"
         if tmp.exists():
             import shutil
             shutil.rmtree(tmp)

@@ -47,8 +47,10 @@ def detect(args):
     options = {"device": args.device, "species_vote": args.species_vote}
     if args.weights:
         options["weights"] = args.weights
-    if args.imgsz:
-        options["imgsz"] = args.imgsz
+    if args.scale:
+        options["scale"] = args.scale
+    if args.tiles:
+        options["tiles"] = args.tiles if args.tiles == "prioridad" else tuple(int(v) for v in args.tiles.split("x"))
     detector = FruitDetector(**options)
     results = []
     for k, im in enumerate(images, 1):
@@ -75,7 +77,9 @@ def main():
     # Opciones para experimentar; el profesor ejecuta main.py sin ellas, con los valores por defecto del detector
     d.add_argument("--species-vote", action="store_true", help="una sola especie por imagen (votación)")
     d.add_argument("--weights", type=Path, help="modelo a usar (por defecto weights/fruits.pt)")
-    d.add_argument("--imgsz", type=int, help="lado largo de la entrada (por defecto 1280; 2560 = imagen ampliada x2)")
+    d.add_argument("--scale", type=int, help="ampliación de la imagen (por defecto 4; la del entrenamiento)")
+    d.add_argument("--tiles", help="colocación de los trozos: 'prioridad' (por defecto: 9 trozos de media imagen, "
+                                    "principales, auxiliares y central) o una rejilla como 2x2; 1x1 = imagen entera")
     args = p.parse_args()
     if args.task == "detect":
         detect(args)
